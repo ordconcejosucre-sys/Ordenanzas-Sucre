@@ -3,6 +3,9 @@
  * OpenRouter (modelos gratuitos) - 2026
  * Tono: Español venezolano formal
  *
+ * v2.1 - Cambios:
+ *  - Eliminado el panel de configuración (⚙️) y todas sus opciones:
+ *    el modelo se controla únicamente desde modelo.json
  * v2.0 - Cambios:
  *  - Usa la MISMA normalización de materias que script.js (window.CMS)
  *  - Eliminado el sistema de "login de admin" (era código muerto: nada se guardaba)
@@ -170,9 +173,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                     </div>
                     <div class="chat-header-actions">
-                        <button id="chatSettingsBtn" class="chat-header-action" aria-label="Configuración" title="Configuración">
-                            <i class="fas fa-cog"></i>
-                        </button>
                         <button id="chatCloseBtn" class="chat-header-action" aria-label="Cerrar chat">
                             <i class="fas fa-times"></i>
                         </button>
@@ -208,44 +208,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             </div>
 
-            <!-- Panel de configuración (simplificado: sin login ficticio) -->
-            <div id="chatSettingsPanel" class="chat-settings-panel" style="display:none">
-                <div class="chat-settings-header">
-                    <h4><i class="fas fa-cog"></i> Configuración</h4>
-                    <button id="chatSettingsClose" class="chat-settings-close"><i class="fas fa-times"></i></button>
-                </div>
-                <div class="chat-settings-body">
-
-                    <div class="settings-group">
-                        <label for="modelSelect" style="display:flex;align-items:center;gap:8px;">
-                            <i class="fas fa-brain" style="color:#8FAED4;"></i>
-                            <span>Modelo de IA</span>
-                        </label>
-                        <select id="modelSelect">
-                            <option value="openrouter/free">🔀 OpenRouter Free (Auto - Recomendado)</option>
-                            <option value="inclusionai/ling-3.0-flash:free">InclusionAI Ling 3.0 Flash (Free)</option>
-                            <option value="nvidia/nemotron-3-super-120b-a12b:free">NVIDIA Nemotron 3 Super (Free)</option>
-                            <option value="nvidia/nemotron-3-nano-30b-a3b:free">NVIDIA Nemotron 3 Nano (Free)</option>
-                            <option value="google/gemma-4-26b-a4b-it:free">Google Gemma 4 26B (Free)</option>
-                        </select>
-                        <small><strong>Recomendado:</strong> "OpenRouter Free" elige automáticamente el mejor modelo gratuito disponible.</small>
-                    </div>
-
-                    <div class="settings-group">
-                        <label style="display:flex;align-items:center;gap:8px;">
-                            <i class="fas fa-shield-halved" style="color:#2e7d32;"></i>
-                            <span>Seguridad de la API Key</span>
-                        </label>
-                        <p class="settings-note">
-                            La clave de OpenRouter reside de forma segura en un <strong>proxy de servidor</strong>
-                            (Cloudflare Workers) y nunca se expone en el navegador del visitante.
-                        </p>
-                    </div>
-
-                    <button id="saveSettingsBtn" class="chat-settings-save">Guardar configuración</button>
-                    <div id="settingsError" class="settings-error" style="display:none"></div>
-                </div>
-            </div>
         `;
         document.body.appendChild(container);
 
@@ -257,12 +219,6 @@ document.addEventListener('DOMContentLoaded', () => {
             sendBtn: document.getElementById('chatSendBtn'),
             typingIndicator: document.getElementById('chatTyping'),
             closeBtn: document.getElementById('chatCloseBtn'),
-            settingsBtn: document.getElementById('chatSettingsBtn'),
-            settingsPanel: document.getElementById('chatSettingsPanel'),
-            settingsClose: document.getElementById('chatSettingsClose'),
-            modelSelect: document.getElementById('modelSelect'),
-            saveSettingsBtn: document.getElementById('saveSettingsBtn'),
-            settingsError: document.getElementById('settingsError'),
         };
     }
 
@@ -273,25 +229,17 @@ document.addEventListener('DOMContentLoaded', () => {
     // 3. CARGAR ORDENANZAS (con la MISMA normalización del sitio)
     // ========================================================================
     async function loadModelConfig() {
-        // PRIORIDAD 1: Modelo guardado en localStorage
-        const savedModel = localStorage.getItem('openrouter_model');
-        if (savedModel && isValidModel(savedModel)) {
-            currentModel = savedModel;
-            console.log(`[Sucrebot] Modelo cargado desde localStorage: ${currentModel}`);
-            return;
-        }
-
-        // PRIORIDAD 2: Modelo desde modelo.json
+        // El modelo se define exclusivamente en modelo.json (sin panel de
+        // configuración en el chat). Si falta o es inválido, se usa el
+        // modelo predeterminado.
         try {
             const response = await fetch('./modelo.json', { cache: 'no-store' });
             if (!response.ok) throw new Error('No se pudo cargar modelo.json');
             const config = await response.json();
-            if (config.modelo && isValidModel(config.modelo)) {
-                currentModel = config.modelo;
-                console.log(`[Sucrebot] Modelo cargado desde modelo.json: ${currentModel}`);
-            } else {
-                currentModel = CONFIG.DEFAULT_MODEL;
-            }
+            currentModel = (config.modelo && isValidModel(config.modelo))
+                ? config.modelo
+                : CONFIG.DEFAULT_MODEL;
+            console.log(`[Sucrebot] Modelo cargado desde modelo.json: ${currentModel}`);
         } catch (err) {
             console.warn('[Sucrebot] Usando modelo predeterminado:', err.message);
             currentModel = CONFIG.DEFAULT_MODEL;
@@ -972,25 +920,6 @@ Cierra ofreciéndote a ayudar con otra consulta.
         }
     }
 
-    function openSettings() {
-        dom.settingsPanel.style.display = 'block';
-        dom.settingsError.style.display = 'none';
-        dom.modelSelect.value = currentModel;
-    }
-
-    function closeSettings() {
-        dom.settingsPanel.style.display = 'none';
-    }
-
-    function saveSettings() {
-        const model = dom.modelSelect.value;
-        localStorage.setItem('openrouter_model', model);
-        currentModel = model;
-
-        closeSettings();
-        addSystemMessage('✅ Modelo de IA actualizado a: ' + model + '. Quedamos a su orden.');
-    }
-
     // ========================================================================
     // 11. EVENT LISTENERS
     // ========================================================================
@@ -1006,15 +935,10 @@ Cierra ofreciéndote a ayudar con otra consulta.
             }
         });
 
-        dom.settingsBtn.addEventListener('click', openSettings);
-        dom.settingsClose.addEventListener('click', closeSettings);
-        dom.saveSettingsBtn.addEventListener('click', saveSettings);
-
         document.addEventListener('click', (e) => {
             if (isChatOpen &&
                 !dom.chatWindow.contains(e.target) &&
-                !dom.toggleBtn.contains(e.target) &&
-                !dom.settingsPanel.contains(e.target)) {
+                !dom.toggleBtn.contains(e.target)) {
                 toggleChat();
             }
         });
