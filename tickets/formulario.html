@@ -8,8 +8,9 @@
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
   body { background: #f0f2f5; display: flex; justify-content: center; padding: 24px 12px; }
   .card { background: #fff; max-width: 520px; width: 100%; border-radius: 12px;
-          box-shadow: 0 2px 10px rgba(0,0,0,.08); padding: 28px; }
+          box-shadow: 0 2px 10px rgba(0,0,0,.08); padding: 28px; margin-bottom: 20px; }
   h1 { font-size: 1.4rem; color: #1a3a5c; margin-bottom: 4px; }
+  h2 { font-size: 1.05rem; color: #1a3a5c; margin-bottom: 12px; }
   .sub { color: #666; font-size: .9rem; margin-bottom: 20px; }
   label { display: block; font-size: .85rem; font-weight: 600; color: #333; margin: 14px 0 4px; }
   input, select, textarea { width: 100%; padding: 10px; border: 1px solid #ccc;
@@ -22,9 +23,26 @@
   .exito .num { font-size: 1.6rem; font-weight: 700; color: #1a73e8; margin: 8px 0; }
   .error { display: none; background: #fdecea; color: #b71c1c; padding: 10px;
            border-radius: 8px; margin-top: 16px; font-size: .9rem; }
+  /* Consulta de ticket */
+  .consulta { display: flex; gap: 8px; }
+  .consulta input { flex: 1; }
+  .consulta button { width: auto; margin-top: 0; padding: 10px 18px; }
+  .resultado { display: none; margin-top: 16px; border: 1px solid #e0e0e0;
+               border-radius: 10px; padding: 16px; font-size: .92rem; }
+  .resultado p { margin: 6px 0; }
+  .badge { display: inline-block; padding: 3px 12px; border-radius: 20px;
+           font-size: .8rem; font-weight: 700; }
+  .abierto    { background: #fdecea; color: #b71c1c; }
+  .en_proceso { background: #fff4e0; color: #b26a00; }
+  .resuelto   { background: #e6f4ea; color: #1e7d32; }
+  .mensaje { display: none; background: #e8f0fe; color: #1a3a5c; padding: 10px;
+             border-radius: 8px; margin-top: 14px; font-size: .88rem; }
 </style>
+<base target="_blank">
 </head>
 <body>
+<div>
+<!-- ============ REPORTE ============ -->
 <div class="card">
   <h1>🛠️ Reporte de Soporte Técnico</h1>
   <p class="sub">Describe tu problema y recibirás un número de ticket de seguimiento.</p>
@@ -65,14 +83,37 @@
     <p style="font-size:2.5rem">✅</p>
     <p>Tu ticket fue registrado con el número:</p>
     <div class="num" id="ticketId"></div>
-    <p style="color:#666;font-size:.85rem">Guarda este número como referencia.</p>
+    <p style="color:#666;font-size:.85rem">Guarda este número para consultar el estado de tu caso más abajo.</p>
   </div>
+</div>
+
+<!-- ============ CONSULTA ============ -->
+<div class="card">
+  <h2>🔍 Consultar estado de mi ticket</h2>
+  <p class="sub">Si ya reportaste un problema, ingresa el número que recibiste (ej: TK-0001).</p>
+
+  <div class="consulta">
+    <input id="idConsulta" placeholder="Ej: TK-0001" onkeydown="if(event.key==='Enter')consultar()">
+    <button onclick="consultar()">Consultar</button>
+  </div>
+
+  <div id="mensaje" class="mensaje"></div>
+
+  <div id="resultado" class="resultado">
+    <p><b>N° de ticket:</b> <span id="rId"></span></p>
+    <p><b>Estado:</b> <span id="rEstado" class="badge"></span></p>
+    <p><b>Abierto el:</b> <span id="rFecha"></span></p>
+    <p id="filaCierre" style="display:none"><b>Resuelto el:</b> <span id="rCierre"></span></p>
+    <p id="filaSolucion" style="display:none"><b>Solución:</b> <span id="rSolucion"></span></p>
+  </div>
+</div>
 </div>
 
 <script>
 // ← PEGA AQUÍ LA URL DE TU APPS SCRIPT (la que termina en /exec)
 const API_URL = 'https://script.google.com/macros/s/AKfycbwg0yAjwlzOBCiFigdleZCp3sMQA5oTNqQBjLlrcXf0N4e9iBORNPGeHt9iDO4reVWn/exec';
 
+// ===== Enviar reporte =====
 document.getElementById('form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = document.getElementById('btn');
@@ -102,6 +143,39 @@ document.getElementById('form').addEventListener('submit', async (e) => {
     btn.disabled = false; btn.textContent = 'Enviar reporte';
   }
 });
+
+// ===== Consultar ticket =====
+async function consultar() {
+  const id = document.getElementById('idConsulta').value.trim();
+  const msg = document.getElementById('mensaje');
+  const res = document.getElementById('resultado');
+  msg.style.display = 'none'; res.style.display = 'none';
+  if (!id) { msg.textContent = '⚠️ Escribe el número de tu ticket.'; msg.style.display = 'block'; return; }
+
+  try {
+    const r = await fetch(API_URL + '?' + new URLSearchParams({ action: 'consultar', id }));
+    const data = await r.json();
+    if (!data.ok) throw new Error(data.error || 'Error al consultar');
+
+    const t = data.ticket;
+    document.getElementById('rId').textContent = t.id;
+    const badge = document.getElementById('rEstado');
+    badge.textContent = t.estado.replace('_', ' ');
+    badge.className = 'badge ' + t.estado;
+    document.getElementById('rFecha').textContent = t.fecha_apertura;
+
+    const resuelto = (t.estado === 'resuelto');
+    document.getElementById('filaCierre').style.display = resuelto ? 'block' : 'none';
+    document.getElementById('filaSolucion').style.display = (resuelto && t.solucion) ? 'block' : 'none';
+    document.getElementById('rCierre').textContent = t.fecha_cierre;
+    document.getElementById('rSolucion').textContent = t.solucion;
+
+    res.style.display = 'block';
+  } catch (ex) {
+    msg.textContent = '❌ ' + ex.message;
+    msg.style.display = 'block';
+  }
+}
 </script>
 </body>
 </html>
